@@ -2,6 +2,8 @@
 
 #addin "nuget:?package=Cake.WindowsAppStore&version=2.0.0"
 
+using System.Xml.Linq;
+
 //-------------------------------------------------------------
 
 public class UwpProcessor : ProcessorBase
@@ -21,10 +23,20 @@ public class UwpProcessor : ProcessorBase
     {
         CakeContext.Information("Updating AppxManifest version @ '{0}' to '{1}'", path, version);
 
-        CakeContext.TransformConfig(path,
-            new TransformationCollection {
-                { "Package/Identity/@Version", version }
-            });
+        var document = XDocument.Load(path, LoadOptions.PreserveWhitespace);
+
+        var package = document.Root;
+        var identity = package is not null && package.Name.LocalName == "Package"
+            ? package.Element(package.Name.Namespace + "Identity")
+            : null;
+        var versionAttribute = identity?.Attribute("Version");
+        if (versionAttribute is null)
+        {
+            throw new InvalidOperationException($"Package identity version was not found in '{path}'");
+        }
+
+        versionAttribute.Value = version;
+        document.Save(path, SaveOptions.DisableFormatting);
     }
 
     private string GetArtifactsDirectory(string outputRootDirectory)
